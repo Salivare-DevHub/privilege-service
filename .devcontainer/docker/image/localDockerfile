@@ -1,0 +1,54 @@
+FROM golang:1.25-alpine AS local
+
+# Аргументы сборки
+ARG UID=1001
+ARG GID=1001
+ARG WORKDIR=/home/appuser/work
+ARG VHOST_PORT=80
+
+# Установка системных зависимостей
+RUN apk add --no-cache git
+RUN apk add --no-cache make
+RUN apk add --no-cache curl
+RUN apk add --no-cache bash
+RUN apk add --no-cache gcc
+RUN apk add --no-cache musl-dev
+RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache openssl
+RUN apk add --no-cache openssh-client
+RUN apk add --no-cache tar
+RUN apk add --no-cache wget
+RUN apk add --no-cache nano
+RUN apk add --no-cache netcat-openbsd
+
+# Создаем пользователя и группу (используем переменные из .env)
+RUN addgroup -g ${GID} appuser && \
+    adduser -u ${UID} -G appuser -D -s /bin/bash appuser
+
+# Настраиваем рабочую директорию и права
+WORKDIR ${WORKDIR}
+RUN chown -R appuser:appuser ${WORKDIR}
+
+# Переключаемся на пользователя
+USER appuser
+
+# Добавляем пути для Go бинарников в PATH пользователя
+ENV PATH="/go/bin:/home/appuser/go/bin:${PATH}"
+
+# Устанавливаем инструменты через RUN (они сохранятся в образе)
+RUN go install github.com/salivare-io/gopriv/cmd/gopriv@latest && \
+    go install github.com/pressly/goose/v3/cmd/goose@latest
+
+# Порт, который слушает приложение
+EXPOSE ${VHOST_PORT}
+
+USER root
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Возвращаемся к пользователю
+USER appuser
+
+# Оставляем контейнер запущенным
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["tail", "-f", "/dev/null"]

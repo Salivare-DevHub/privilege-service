@@ -1,0 +1,64 @@
+services:
+  db:
+    image: ${ES_DB_IMAGE}:${ES_DB_IMAGE_TAG}
+    restart: unless-stopped
+    # Имя контейнера должно совпадать с DB_HOST из .env
+    container_name: ${DB_HOST} 
+    shm_size: 128mb
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASS:-root}
+      POSTGRES_USER: ${DB_USER:-root}
+      POSTGRES_DB: ${DB_NAME:-project}
+    volumes:
+      # Относительный путь безопаснее для разработки
+      - ./postgres_data:/var/lib/postgresql/data
+    networks:
+      - go
+
+  adminer:
+    image: ${ES_ADMINER_IMAGE}:${ES_ADMINER_IMAGE_TAG}
+    container_name: ${ES_COMPOSE_PROJECT_NAME}-adminer
+    restart: always
+    ports:
+      - "${ES_ADMINER_PORT}:8080"
+    depends_on:
+      - db
+    environment:
+      # Здесь указываем имя сервиса базы данных
+      ADMINER_DEFAULT_SERVER: ${DB_HOST}
+    networks:
+      - go
+
+  app:
+    build:
+      context: ./docker/image
+      dockerfile: "${ES_ENVIRONMENT}Dockerfile"
+      args:
+        UID: '${ES_UID}'
+        GID: '${ES_GID}'
+        WORKDIR: '${ES_WORKDIR}'
+        VHOST_PORT: '${SERV_PORT}' # Прокидываем порт, который слушает код
+    container_name: ${ES_COMPOSE_PROJECT_NAME}-app
+    restart: unless-stopped
+    networks:
+      - go
+    volumes:
+      - ../:${ES_WORKDIR}
+    ports:
+      - "${ES_SERV_PORT}:${SERV_PORT}"
+    secrets:
+      - host_ssh_key
+      - host_ssh_config
+      - config
+
+networks:
+  go:
+    name: ${ES_COMPOSE_PROJECT_NAME}-net
+
+secrets:
+  host_ssh_key:
+    file: ${ES_SSH_FILE}
+  host_ssh_config:
+    file: ${ES_SSH_CONFIG_FILE}
+  config:
+    file: ./.env
